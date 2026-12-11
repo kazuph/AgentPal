@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.15.0
+
+### Features
+
+- Refresh the macOS app icon (`AppIcon.icns`) with a modern Liquid Glass
+  terminal + Pal vector design following Apple HIG / macOS 26 Tahoe squircle
+  and safe-area conventions.
+- Add a desktop **Bars (Menu Bar Style)** display mode (`UsageRingDisplayMode.bars`)
+  that removes the circular rings behind the Pal and renders the same
+  label-left, pace-bar-right layout as the menu bar (including OpenCode Go)
+  with remaining percentages on a translucent dark card.
+- Reorganize the status bar menu into four clear sections (Usage, Desktop
+  Overlay, Pal, Preferences) with dynamic Show/Hide labels and grouped
+  character and advanced/tool submenus.
+- Add Japanese localization and a `言語 / Language` setting (System Default,
+  日本語, English) that updates menus, tooltips, dialogs, and overlay text
+  immediately without restarting.
+
 ## v0.14.0
 
 ### Features

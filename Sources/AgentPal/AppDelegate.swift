@@ -66,12 +66,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func configureMainMenu() {
+        let strings = PalSettings.strings
         let mainMenu = NSMenu()
         let appMenuItem = NSMenuItem()
         let appMenu = NSMenu()
-        appMenu.addItem(NSMenuItem(title: "Show Overlay", action: #selector(reloadOverlay), keyEquivalent: "r"))
+        appMenu.addItem(NSMenuItem(title: strings.showOverlay, action: #selector(reloadOverlay), keyEquivalent: "r"))
         appMenu.addItem(.separator())
-        appMenu.addItem(NSMenuItem(title: "Quit AgentPal", action: #selector(quit), keyEquivalent: "q"))
+        appMenu.addItem(NSMenuItem(title: strings.quitAgentPal, action: #selector(quit), keyEquivalent: "q"))
         appMenuItem.submenu = appMenu
         mainMenu.addItem(appMenuItem)
         NSApp.mainMenu = mainMenu
@@ -85,43 +86,51 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func rebuildStatusMenu() {
         updateStatusButton()
+        let strings = PalSettings.strings
         let menu = NSMenu()
+
+        menu.addItem(NSMenuItem.sectionHeader(title: strings.sectionUsage))
         for item in StatusBarLimitImage.menuItems(
             codexSnapshot: latestCodexUsageSnapshot,
             claudeSnapshot: latestClaudeUsageSnapshot,
             antigravity: latestAntigravityUsage,
             openCodeGo: latestOpenCodeGoUsage,
+            strings: strings,
             target: self,
             action: #selector(ignoreLimitMenuItem(_:))
         ) {
             menu.addItem(item)
         }
+
         menu.addItem(.separator())
-        menu.addItem(NSMenuItem(title: "Show/Hide", action: #selector(toggleOverlay), keyEquivalent: ""))
-        menu.addItem(NSMenuItem(title: "Reload", action: #selector(reloadOverlay), keyEquivalent: "r"))
-        menu.addItem(.separator())
-        menu.addItem(palSelectionMenuItem())
-        menu.addItem(palSizeMenuItem())
-        menu.addItem(NSMenuItem(title: "Use Default Pal", action: #selector(useDefaultPal), keyEquivalent: ""))
-        menu.addItem(palGalleryMenuItem())
-        menu.addItem(screenshotMenuItem())
-        menu.addItem(usageRingModeMenuItem())
+        menu.addItem(NSMenuItem.sectionHeader(title: strings.sectionDesktop))
+        let toggleTitle = overlayController?.isOverlayVisible == true ? strings.hidePal : strings.showPal
+        menu.addItem(NSMenuItem(title: toggleTitle, action: #selector(toggleOverlay), keyEquivalent: ""))
+        menu.addItem(NSMenuItem(title: strings.refreshNow, action: #selector(reloadOverlay), keyEquivalent: "r"))
         let alwaysOnTopItem = NSMenuItem(
-            title: "Always on Top",
+            title: strings.alwaysOnTop,
             action: #selector(toggleAlwaysOnTop),
             keyEquivalent: ""
         )
         alwaysOnTopItem.state = overlayController?.isAlwaysOnTop == true ? .on : .off
         menu.addItem(alwaysOnTopItem)
+        menu.addItem(usageRingModeMenuItem(strings: strings))
+
         menu.addItem(.separator())
-        menu.addItem(NSMenuItem(title: "Install/Update tmux Hooks...", action: #selector(reinstallTmuxHooks), keyEquivalent: ""))
-        menu.addItem(NSMenuItem(title: "Remove tmux Hooks...", action: #selector(uninstallTmuxHooks), keyEquivalent: ""))
+        menu.addItem(NSMenuItem.sectionHeader(title: strings.sectionPal))
+        menu.addItem(palSelectionMenuItem(strings: strings))
+        menu.addItem(palSizeMenuItem(strings: strings))
+
         menu.addItem(.separator())
-        let loginItem = NSMenuItem(title: "Launch at Login", action: #selector(toggleLaunchAtLogin), keyEquivalent: "")
+        menu.addItem(NSMenuItem.sectionHeader(title: strings.sectionPreferences))
+        menu.addItem(languageMenuItem(strings: strings))
+        let loginItem = NSMenuItem(title: strings.launchAtLogin, action: #selector(toggleLaunchAtLogin), keyEquivalent: "")
         loginItem.state = LoginItemManager.isEnabled ? .on : .off
         menu.addItem(loginItem)
+        menu.addItem(advancedToolsMenuItem(strings: strings))
+
         menu.addItem(.separator())
-        menu.addItem(NSMenuItem(title: "Quit", action: #selector(quit), keyEquivalent: "q"))
+        menu.addItem(NSMenuItem(title: strings.quitAgentPal, action: #selector(quit), keyEquivalent: "q"))
         statusItem?.menu = menu
     }
 
@@ -141,50 +150,48 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             codexSnapshot: latestCodexUsageSnapshot,
             claudeSnapshot: latestClaudeUsageSnapshot,
             antigravity: latestAntigravityUsage,
-            openCodeGo: latestOpenCodeGoUsage
+            openCodeGo: latestOpenCodeGoUsage,
+            strings: PalSettings.strings
         )
     }
 
-    private func palSelectionMenuItem() -> NSMenuItem {
-        let rootItem = NSMenuItem(title: "Choose Pal", action: nil, keyEquivalent: "")
+    private func palSelectionMenuItem(strings: AppStrings) -> NSMenuItem {
+        let rootItem = NSMenuItem(title: strings.character, action: nil, keyEquivalent: "")
         let submenu = NSMenu()
         let palDirectories = PalSettings.discoveredPalDirectories()
 
-        if palDirectories.isEmpty {
-            submenu.addItem(NSMenuItem(title: "Choose from File...", action: #selector(selectPalFromFile), keyEquivalent: ""))
-        } else {
-            for directory in palDirectories {
-                let item = NSMenuItem(
-                    title: PalSettings.displayName(forPalDirectory: directory),
-                    action: #selector(selectDiscoveredPal(_:)),
-                    keyEquivalent: ""
-                )
-                item.representedObject = directory
-                item.state = PalSettings.selectedPalDirectory?.standardizedFileURL == directory.standardizedFileURL ? .on : .off
-                item.image = PalSettings.previewImage(forPalDirectory: directory)
-                submenu.addItem(item)
-            }
+        for directory in palDirectories {
+            let item = NSMenuItem(
+                title: PalSettings.displayName(forPalDirectory: directory),
+                action: #selector(selectDiscoveredPal(_:)),
+                keyEquivalent: ""
+            )
+            item.representedObject = directory
+            item.state = PalSettings.selectedPalDirectory?.standardizedFileURL == directory.standardizedFileURL ? .on : .off
+            item.image = PalSettings.previewImage(forPalDirectory: directory)
+            submenu.addItem(item)
         }
+        if !palDirectories.isEmpty {
+            submenu.addItem(.separator())
+        }
+        let defaultItem = NSMenuItem(title: strings.useDefaultPal, action: #selector(useDefaultPal), keyEquivalent: "")
+        defaultItem.state = PalSettings.selectedPalDirectory == nil ? .on : .off
+        submenu.addItem(defaultItem)
+        submenu.addItem(NSMenuItem(title: strings.chooseFromFile, action: #selector(selectPalFromFile), keyEquivalent: ""))
+        submenu.addItem(.separator())
+        submenu.addItem(NSMenuItem(title: strings.browsePetdex, action: #selector(openPetdex), keyEquivalent: ""))
+        submenu.addItem(NSMenuItem(title: strings.browseAwesomeCodexPet, action: #selector(openAwesomeCodexPet), keyEquivalent: ""))
 
         rootItem.submenu = submenu
         return rootItem
     }
 
-    private func palGalleryMenuItem() -> NSMenuItem {
-        let rootItem = NSMenuItem(title: "Find Pals", action: nil, keyEquivalent: "")
-        let submenu = NSMenu()
-        submenu.addItem(NSMenuItem(title: "Open Petdex", action: #selector(openPetdex), keyEquivalent: ""))
-        submenu.addItem(NSMenuItem(title: "Open awesome-codex-pet", action: #selector(openAwesomeCodexPet), keyEquivalent: ""))
-        rootItem.submenu = submenu
-        return rootItem
-    }
-
-    private func palSizeMenuItem() -> NSMenuItem {
-        let rootItem = NSMenuItem(title: "Size", action: nil, keyEquivalent: "")
+    private func palSizeMenuItem(strings: AppStrings) -> NSMenuItem {
+        let rootItem = NSMenuItem(title: strings.size, action: nil, keyEquivalent: "")
         let submenu = NSMenu()
 
         for size in PalDisplaySize.allCases {
-            let item = NSMenuItem(title: size.label, action: #selector(selectPalSize(_:)), keyEquivalent: "")
+            let item = NSMenuItem(title: size.label(strings: strings), action: #selector(selectPalSize(_:)), keyEquivalent: "")
             item.representedObject = size.rawValue
             item.state = PalSettings.displaySize == size ? .on : .off
             submenu.addItem(item)
@@ -194,23 +201,45 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return rootItem
     }
 
-    private func screenshotMenuItem() -> NSMenuItem {
-        let rootItem = NSMenuItem(title: "Screenshots", action: nil, keyEquivalent: "")
+    private func languageMenuItem(strings: AppStrings) -> NSMenuItem {
+        let rootItem = NSMenuItem(title: strings.languageMenuTitle, action: nil, keyEquivalent: "")
         let submenu = NSMenu()
-        let modeItem = NSMenuItem(title: "Screenshot Mode", action: #selector(toggleScreenshotMode), keyEquivalent: "")
-        modeItem.state = overlayController?.isScreenshotModeEnabled == true ? .on : .off
-        submenu.addItem(modeItem)
-        submenu.addItem(NSMenuItem(title: "Export PNG Set...", action: #selector(exportScreenshotSet), keyEquivalent: ""))
+        let currentLanguage = PalSettings.appLanguage
+        let resolved = currentLanguage.resolved()
+        for language in AppLanguage.allCases {
+            let item = NSMenuItem(
+                title: language.menuTitle(in: resolved),
+                action: #selector(selectAppLanguage(_:)),
+                keyEquivalent: ""
+            )
+            item.representedObject = language.rawValue
+            item.state = currentLanguage == language ? .on : .off
+            submenu.addItem(item)
+        }
         rootItem.submenu = submenu
         return rootItem
     }
 
-    private func usageRingModeMenuItem() -> NSMenuItem {
-        let rootItem = NSMenuItem(title: "Codex usage rings", action: nil, keyEquivalent: "")
+    private func advancedToolsMenuItem(strings: AppStrings) -> NSMenuItem {
+        let rootItem = NSMenuItem(title: strings.advancedAndTools, action: nil, keyEquivalent: "")
+        let submenu = NSMenu()
+        submenu.addItem(NSMenuItem(title: strings.installTmuxHooks, action: #selector(reinstallTmuxHooks), keyEquivalent: ""))
+        submenu.addItem(NSMenuItem(title: strings.removeTmuxHooks, action: #selector(uninstallTmuxHooks), keyEquivalent: ""))
+        submenu.addItem(.separator())
+        let modeItem = NSMenuItem(title: strings.screenshotMode, action: #selector(toggleScreenshotMode), keyEquivalent: "")
+        modeItem.state = overlayController?.isScreenshotModeEnabled == true ? .on : .off
+        submenu.addItem(modeItem)
+        submenu.addItem(NSMenuItem(title: strings.exportPngSet, action: #selector(exportScreenshotSet), keyEquivalent: ""))
+        rootItem.submenu = submenu
+        return rootItem
+    }
+
+    private func usageRingModeMenuItem(strings: AppStrings) -> NSMenuItem {
+        let rootItem = NSMenuItem(title: strings.usageDisplayStyle, action: nil, keyEquivalent: "")
         let submenu = NSMenu()
         let currentMode = overlayController?.usageRingMode ?? .rings
         for mode in UsageRingDisplayMode.allCases {
-            let item = NSMenuItem(title: mode.menuTitle, action: #selector(selectUsageRingMode(_:)), keyEquivalent: "")
+            let item = NSMenuItem(title: mode.menuTitle(strings: strings), action: #selector(selectUsageRingMode(_:)), keyEquivalent: "")
             item.representedObject = mode.rawValue
             item.state = currentMode == mode ? .on : .off
             submenu.addItem(item)
@@ -221,12 +250,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func toggleOverlay() {
         overlayController?.toggle()
+        rebuildStatusMenu()
     }
 
     @objc private func ignoreLimitMenuItem(_ sender: NSMenuItem) {}
 
     @objc private func reloadOverlay() {
         overlayController?.reloadNow()
+    }
+
+    @objc private func selectAppLanguage(_ sender: NSMenuItem) {
+        guard let rawValue = sender.representedObject as? String,
+              let language = AppLanguage(rawValue: rawValue) else {
+            return
+        }
+        PalSettings.appLanguage = language
+        configureMainMenu()
+        rebuildStatusMenu()
+        overlayController?.refreshLocalization()
     }
 
     @objc private func selectDiscoveredPal(_ sender: NSMenuItem) {
@@ -239,9 +280,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func selectPalFromFile() {
+        let strings = PalSettings.strings
         let panel = NSOpenPanel()
-        panel.title = "Choose Pal"
-        panel.message = "Choose a folder containing pal.json, or choose pal.json directly."
+        panel.title = strings.choosePalPanelTitle
+        panel.message = strings.choosePalPanelMessage
         panel.directoryURL = PalSettings.defaultPalPickerDirectory()
         panel.canChooseFiles = true
         panel.canChooseDirectories = true
@@ -317,10 +359,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func exportScreenshotSet() {
         guard let overlayController else { return }
+        let strings = PalSettings.strings
 
         let panel = NSOpenPanel()
-        panel.title = "Screenshot Export Folder"
-        panel.message = "Choose a folder for transparent PNG exports."
+        panel.title = strings.screenshotFolderTitle
+        panel.message = strings.screenshotFolderMessage
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.canCreateDirectories = true
@@ -356,32 +399,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func confirmTmuxHookInstall(startup: Bool) -> Bool {
+        let strings = PalSettings.strings
         let alert = NSAlert()
-        alert.messageText = startup ? "Install tmux hooks?" : "Install or update tmux hooks?"
-        alert.informativeText = """
-        AgentPal can install global tmux hooks to update pane lifecycle state immediately when panes are created, selected, or closed.
-
-        \(TmuxHookInstaller.installExplanation)
-
-        This is optional. You can remove these hooks later from the AgentPal menu.
-        """
+        alert.messageText = strings.tmuxInstallTitle(startup: startup)
+        alert.informativeText = strings.tmuxInstallMessage(explanation: TmuxHookInstaller.installExplanation)
         alert.alertStyle = .informational
-        alert.addButton(withTitle: "Install Hooks")
-        alert.addButton(withTitle: "Not Now")
+        alert.addButton(withTitle: strings.tmuxInstallConfirm)
+        alert.addButton(withTitle: strings.tmuxInstallCancel)
         return alert.runModal() == .alertFirstButtonReturn
     }
 
     private func confirmTmuxHookRemoval() -> Bool {
+        let strings = PalSettings.strings
         let alert = NSAlert()
-        alert.messageText = "Remove tmux hooks?"
-        alert.informativeText = """
-        AgentPal will remove only its own tmux hooks from slot \(TmuxHookInstaller.hookSlot).
-
-        Pane discovery still works without hooks, but lifecycle updates may be less immediate.
-        """
+        alert.messageText = strings.tmuxRemoveTitle
+        alert.informativeText = strings.tmuxRemoveMessage(slot: String(TmuxHookInstaller.hookSlot))
         alert.alertStyle = .warning
-        alert.addButton(withTitle: "Remove Hooks")
-        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: strings.tmuxRemoveConfirm)
+        alert.addButton(withTitle: strings.tmuxRemoveCancel)
         return alert.runModal() == .alertFirstButtonReturn
     }
 }
@@ -401,6 +436,7 @@ enum SingleInstanceGuard {
 enum PalSettings {
     private static let selectedPalDirectoryKey = "selectedPalDirectory"
     private static let displaySizeKey = "palDisplaySize"
+    private static let appLanguageKey = "appLanguage"
     private static let codexHome = ProcessInfo.processInfo.environment["CODEX_HOME"].flatMap { value -> URL? in
         value.isEmpty ? nil : URL(fileURLWithPath: value)
     } ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".codex")
@@ -408,6 +444,23 @@ enum PalSettings {
         .homeDirectoryForCurrentUser
         .appendingPathComponent(".codex/agentpal/characters")
     private static let legacyCharacterRoot = codexHome.appendingPathComponent(["pe", "ts"].joined())
+
+    static var appLanguage: AppLanguage {
+        get {
+            guard let rawValue = UserDefaults.standard.string(forKey: appLanguageKey),
+                  let language = AppLanguage(rawValue: rawValue) else {
+                return .system
+            }
+            return language
+        }
+        set {
+            UserDefaults.standard.set(newValue.rawValue, forKey: appLanguageKey)
+        }
+    }
+
+    static var strings: AppStrings {
+        AppStrings(language: appLanguage.resolved())
+    }
 
     static var selectedPalDirectory: URL? {
         get {
@@ -622,12 +675,12 @@ private enum StatusBarLimitImage {
         codexSnapshot: CodexUsageSnapshot?,
         claudeSnapshot: ClaudeUsageSnapshot?,
         antigravity: AntigravityUsageReader.Result = .notConfigured,
-        openCodeGo: OpenCodeGoUsageReader.Result = .notConfigured
+        openCodeGo: OpenCodeGoUsageReader.Result = .notConfigured,
+        strings: AppStrings = PalSettings.strings
     ) -> String {
         usageRows(codexSnapshot: codexSnapshot, claudeSnapshot: claudeSnapshot, antigravity: antigravity, openCodeGo: openCodeGo)
             .map { row in
-                guard let bucket = row.bucket else { return "\(row.label): --" }
-                return "\(row.label): \(Int(round(bucket.remainingPercent)))% remaining, reset \(resetText(for: bucket))"
+                "\(row.label): \(limitText(for: row.bucket, strings: strings))"
             }
             .joined(separator: "\n")
     }
@@ -637,12 +690,13 @@ private enum StatusBarLimitImage {
         claudeSnapshot: ClaudeUsageSnapshot?,
         antigravity: AntigravityUsageReader.Result = .notConfigured,
         openCodeGo: OpenCodeGoUsageReader.Result = .notConfigured,
+        strings: AppStrings = PalSettings.strings,
         target: AnyObject?,
         action: Selector?
     ) -> [NSMenuItem] {
         usageRows(codexSnapshot: codexSnapshot, claudeSnapshot: claudeSnapshot, antigravity: antigravity, openCodeGo: openCodeGo).map { row in
             let item = NSMenuItem(
-                title: "\(row.label): \(limitText(for: row.bucket))",
+                title: "\(row.label): \(limitText(for: row.bucket, strings: strings))",
                 action: action,
                 keyEquivalent: ""
             )
@@ -726,11 +780,14 @@ private enum StatusBarLimitImage {
         return result
     }
 
-    private static func limitText(for bucket: CodexUsageBucket?) -> String {
+    private static func limitText(for bucket: CodexUsageBucket?, strings: AppStrings) -> String {
         guard let bucket else {
-            return "-- remaining, reset --"
+            return strings.unavailableSummary
         }
-        return "\(Int(round(bucket.remainingPercent)))% remaining, reset \(resetText(for: bucket))"
+        return strings.remainingSummary(
+            percent: Int(round(bucket.remainingPercent)),
+            reset: resetText(for: bucket)
+        )
     }
 
     private static func resetText(for bucket: CodexUsageBucket) -> String {
@@ -949,6 +1006,7 @@ enum UsageImageExporter {
         } else {
             overlay.setAntigravityUsageSnapshot(nil)
         }
+        overlay.setOpenCodeGoUsage(openCodeGo)
         let size = overlay.preferredSize()
         overlay.frame = NSRect(origin: .zero, size: size)
         overlay.displayIfNeeded()
@@ -956,7 +1014,7 @@ enum UsageImageExporter {
         return UsageImageExportResult(
             statusBarWritten: statusBarWritten,
             overlayWritten: FileManager.default.fileExists(atPath: overlayURL.path),
-            overlayLabelBounds: ringMode == .labeled ? overlay.usageRingTagBounds() : [],
+            overlayLabelBounds: (ringMode == .labeled || ringMode == .bars) ? overlay.usageRingTagBounds() : [],
             overlaySize: size
         )
     }
@@ -982,11 +1040,11 @@ enum PalDisplaySize: String, CaseIterable {
     case medium
     case large
 
-    var label: String {
+    func label(strings: AppStrings) -> String {
         switch self {
-        case .small: return "Small"
-        case .medium: return "Medium"
-        case .large: return "Large"
+        case .small: return strings.sizeSmall
+        case .medium: return strings.sizeMedium
+        case .large: return strings.sizeLarge
         }
     }
 
@@ -1483,6 +1541,14 @@ final class OverlayController {
         saveFrame()
     }
 
+    var isOverlayVisible: Bool {
+        window.isVisible
+    }
+
+    func refreshLocalization() {
+        overlayView.needsDisplay = true
+    }
+
     var isScreenshotModeEnabled: Bool {
         screenshotModeEnabled
     }
@@ -1680,8 +1746,9 @@ final class OverlayController {
         let nextCodexSnapshot = await codexSnapshot
         let nextClaudeSnapshot = await claudeSnapshot
         let nextAntigravityUsage = await antigravityUsage
-        onUsageChanged?(nextCodexSnapshot, nextClaudeSnapshot, nextAntigravityUsage, await openCodeGo)
-        if overlayView.showsUsageRings {
+        let nextOpenCodeGoUsage = await openCodeGo
+        onUsageChanged?(nextCodexSnapshot, nextClaudeSnapshot, nextAntigravityUsage, nextOpenCodeGoUsage)
+        if overlayView.showsAnyUsage {
             overlayView.setUsageSnapshot(nextCodexSnapshot)
             overlayView.setClaudeUsageSnapshot(nextClaudeSnapshot)
             if case let .snapshot(geminiSnapshot) = nextAntigravityUsage {
@@ -1689,11 +1756,14 @@ final class OverlayController {
             } else {
                 overlayView.setAntigravityUsageSnapshot(nil)
             }
+            overlayView.setOpenCodeGoUsage(nextOpenCodeGoUsage)
         } else {
             overlayView.setUsageSnapshot(nil)
             overlayView.setClaudeUsageSnapshot(nil)
             overlayView.setAntigravityUsageSnapshot(nil)
+            overlayView.setOpenCodeGoUsage(.notConfigured)
         }
+        fitWindow()
         if let snapshotPath = ProcessInfo.processInfo.environment["AGENTPAL_SNAPSHOT_PATH"] {
             overlayView.writeSnapshot(to: URL(fileURLWithPath: snapshotPath))
         }
@@ -1941,15 +2011,17 @@ private enum BubbleDensity {
 }
 
 enum UsageRingDisplayMode: String, CaseIterable {
-    case off
-    case rings
+    case bars
     case labeled
+    case rings
+    case off
 
-    var menuTitle: String {
+    func menuTitle(strings: AppStrings) -> String {
         switch self {
-        case .off: return "Off"
-        case .rings: return "Rings Only"
-        case .labeled: return "With Labels"
+        case .bars: return strings.usageModeBars
+        case .labeled: return strings.usageModeLabeled
+        case .rings: return strings.usageModeRings
+        case .off: return strings.usageModeOff
         }
     }
 }
@@ -2013,11 +2085,18 @@ final class OverlayView: NSView {
         rawValue: UserDefaults.standard.string(forKey: usageRingModeDefaultsKey) ?? ""
     ) ?? .rings
     var showsUsageRings: Bool {
+        usageRingMode == .rings || usageRingMode == .labeled
+    }
+    var showsUsageBars: Bool {
+        usageRingMode == .bars
+    }
+    var showsAnyUsage: Bool {
         usageRingMode != .off
     }
     private var usageSnapshot: CodexUsageSnapshot?
     private var claudeUsageSnapshot: ClaudeUsageSnapshot?
     private var antigravityUsageSnapshot: AntigravityUsageSnapshot?
+    private var openCodeGoUsage: OpenCodeGoUsageReader.Result = .notConfigured
     private var usageRingPalette = UsageRingPalette.default
     private let claudeRingPalette = UsageRingPalette.derived(from: UsageRingPalette.claudeBase)
     private let geminiRingPalette = UsageRingPalette.derived(from: UsageRingPalette.geminiBase)
@@ -2125,9 +2204,12 @@ final class OverlayView: NSView {
 
     func preferredSize() -> NSSize {
         if !showsBubbleUI {
+            let barsSize = usageBarsPanelSize()
+            let barsRight = showsUsageBars && barsSize.width > 0 ? Self.usageBarsPalGap + barsSize.width : 0
+            let contentHeight = max(palSize.height, showsUsageBars ? barsSize.height : 0)
             return NSSize(
-                width: palSize.width + Self.padding * 2 + usageRingLabelWidth,
-                height: palSize.height + Self.padding * 2
+                width: palSize.width + Self.padding * 2 + usageRingLabelWidth + barsRight,
+                height: contentHeight + Self.padding * 2
             )
         }
         var size = Self.size(
@@ -2138,9 +2220,23 @@ final class OverlayView: NSView {
         )
         if isCollapsed {
             size.width += usageRingLabelWidth
+            if showsUsageBars {
+                let barsSize = usageBarsPanelSize()
+                let extraRight = max(0, Self.usageBarsPalGap + barsSize.width - Self.collapsedBadgeRightOutset)
+                size.width += extraRight
+                size.height = max(size.height, barsSize.height + Self.padding * 2)
+            }
+        } else if showsUsageBars {
+            let barsSize = usageBarsPanelSize()
+            if barsSize.width > 0 {
+                let palAndBarsWidth = palSize.width + Self.usageBarsPalGap + barsSize.width + Self.expandedEdgePadding * 2
+                size.width = max(size.width, palAndBarsWidth)
+            }
         }
         return size
     }
+
+    private static let usageBarsPalGap: CGFloat = 10
 
     private var usageRingLabelWidth: CGFloat {
         usageRingMode == .labeled ? Self.usageRingLabelOutset : 0
@@ -2235,6 +2331,11 @@ final class OverlayView: NSView {
         needsDisplay = true
     }
 
+    func setOpenCodeGoUsage(_ result: OpenCodeGoUsageReader.Result) {
+        openCodeGoUsage = result
+        needsDisplay = true
+    }
+
     func setBubbles(_ bubbles: [PaneBubble]) {
         self.bubbles = bubbles.deduplicatedByPaneID().sorted { lhs, rhs in
             let leftSessionRank = lhs.pane.sessionName == "0" ? 0 : 1
@@ -2326,9 +2427,17 @@ final class OverlayView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         NSGraphicsContext.current?.cgContext.clear(dirtyRect)
         super.draw(dirtyRect)
-        if dirtyRect.intersects(palRect()) {
+        if showsUsageRings && dirtyRect.intersects(palRect()) {
             drawUsageRings()
+        }
+        if dirtyRect.intersects(palRect()) {
             drawPal()
+        }
+        if showsUsageBars {
+            let panelRect = usageBarsPanelRect()
+            if panelRect.width > 0 && dirtyRect.intersects(panelRect) {
+                drawUsageBars(in: panelRect)
+            }
         }
         if !showsBubbleUI {
             return
@@ -2355,7 +2464,12 @@ final class OverlayView: NSView {
     }
 
     func usageRingTagBounds() -> [(label: String, rect: NSRect)] {
-        usageRings().map { ring in
+        if showsUsageBars {
+            let panelRect = usageBarsPanelRect()
+            guard panelRect.width > 0 else { return [] }
+            return [(label: "usage-bars", rect: panelRect)]
+        }
+        return usageRings().map { ring in
             (
                 label: ring.label,
                 rect: usageRingTagRect(
@@ -2365,6 +2479,185 @@ final class OverlayView: NSView {
                     radius: ring.radius,
                     yOffset: ring.labelYOffset
                 )
+            )
+        }
+    }
+
+    private struct OverlayBarRow {
+        let label: String
+        let bucket: CodexUsageBucket?
+        let labelColor: NSColor
+        let observedAt: Date?
+    }
+
+    private func usageBarRows() -> [OverlayBarRow] {
+        let antigravityResult: AntigravityUsageReader.Result = antigravityUsageSnapshot.map { .snapshot($0) } ?? .notConfigured
+        let textRows = UsageTextRow.rows(
+            codex: usageSnapshot,
+            claude: claudeUsageSnapshot,
+            antigravity: antigravityResult,
+            openCodeGo: openCodeGoUsage
+        )
+        return textRows.map { row in
+            let labelColor: NSColor
+            switch row.kind {
+            case .claude: labelColor = StatusBarLimitImage.claudeLabelColor
+            case .gemini: labelColor = StatusBarLimitImage.geminiLabelColor
+            case .codex: labelColor = StatusBarLimitImage.codexLabelColor
+            case .openCodeGo: labelColor = StatusBarLimitImage.openCodeGoLabelColor
+            }
+            return OverlayBarRow(
+                label: row.label,
+                bucket: row.bucket,
+                labelColor: labelColor,
+                observedAt: row.observedAt
+            )
+        }
+    }
+
+    private struct UsageBarsMetrics {
+        let font: NSFont
+        let percentFont: NSFont
+        let trackWidth: CGFloat
+        let trackHeight: CGFloat
+        let rowHeight: CGFloat
+        let padX: CGFloat
+        let padY: CGFloat
+        let labelGap: CGFloat
+        let percentGap: CGFloat
+        let percentWidth: CGFloat
+    }
+
+    private func usageBarsMetrics() -> UsageBarsMetrics {
+        let factor = min(max(palScale / 1.2, 1.0), 1.6)
+        let font = NSFont.monospacedDigitSystemFont(ofSize: 10.5 * factor, weight: .semibold)
+        let percentFont = NSFont.monospacedDigitSystemFont(ofSize: 10.0 * factor, weight: .medium)
+        let percentWidth = ceil(NSString(string: "100%").size(withAttributes: [.font: percentFont]).width)
+        return UsageBarsMetrics(
+            font: font,
+            percentFont: percentFont,
+            trackWidth: 74 * factor,
+            trackHeight: 5.5 * factor,
+            rowHeight: 16.0 * factor,
+            padX: 10.0 * factor,
+            padY: 8.0 * factor,
+            labelGap: 8.0 * factor,
+            percentGap: 6.0 * factor,
+            percentWidth: percentWidth
+        )
+    }
+
+    private func usageBarsPanelSize() -> NSSize {
+        guard showsUsageBars else { return .zero }
+        let rows = usageBarRows()
+        guard !rows.isEmpty else { return .zero }
+        let metrics = usageBarsMetrics()
+        let labelAttrs: [NSAttributedString.Key: Any] = [.font: metrics.font]
+        let maxLabelWidth = rows.map { ceil(NSString(string: $0.label).size(withAttributes: labelAttrs).width) }.max() ?? 0
+        let width = metrics.padX * 2 + maxLabelWidth + metrics.labelGap + metrics.trackWidth + metrics.percentGap + metrics.percentWidth
+        let height = metrics.padY * 2 + CGFloat(rows.count) * metrics.rowHeight
+        return NSSize(width: ceil(width), height: ceil(height))
+    }
+
+    private func usageBarsPanelRect() -> NSRect {
+        let size = usageBarsPanelSize()
+        guard size.width > 0, size.height > 0 else { return .zero }
+        let pal = palRect()
+        let originX = pal.maxX + Self.usageBarsPalGap
+        let rawY = pal.midY - size.height / 2
+        let originY = min(max(Self.padding * 0.5, rawY), max(Self.padding * 0.5, bounds.height - size.height - Self.padding * 0.5))
+        return NSRect(x: originX, y: originY, width: size.width, height: size.height)
+    }
+
+    private func drawUsageBars(in panelRect: NSRect) {
+        let rows = usageBarRows()
+        guard !rows.isEmpty else { return }
+        let metrics = usageBarsMetrics()
+
+        // Translucent dark-glass card for crisp contrast on both light and dark wallpapers
+        let cardPath = NSBezierPath(roundedRect: panelRect, xRadius: 10, yRadius: 10)
+        NSColor(calibratedWhite: 0.08, alpha: 0.76).setFill()
+        cardPath.fill()
+        NSColor.white.withAlphaComponent(0.16).setStroke()
+        cardPath.lineWidth = 1.0
+        cardPath.stroke()
+
+        let labelMeasureAttrs: [NSAttributedString.Key: Any] = [.font: metrics.font]
+        let maxLabelWidth = rows.map { ceil(NSString(string: $0.label).size(withAttributes: labelMeasureAttrs).width) }.max() ?? 0
+        let labelX = panelRect.minX + metrics.padX
+        let trackX = labelX + maxLabelWidth + metrics.labelGap
+        let percentX = trackX + metrics.trackWidth + metrics.percentGap
+
+        let rightAlign = NSMutableParagraphStyle()
+        rightAlign.alignment = .right
+
+        for (index, row) in rows.enumerated() {
+            let rowTop = panelRect.maxY - metrics.padY - CGFloat(index) * metrics.rowHeight
+            let rowCenterY = rowTop - metrics.rowHeight / 2
+
+            // Label on left (brand colored, matching StatusBarLimitImage)
+            let labelAttrs: [NSAttributedString.Key: Any] = [
+                .font: metrics.font,
+                .foregroundColor: row.labelColor.withAlphaComponent(0.96)
+            ]
+            let labelSize = NSString(string: row.label).size(withAttributes: labelAttrs)
+            NSString(string: row.label).draw(
+                at: CGPoint(x: labelX, y: rowCenterY - labelSize.height / 2),
+                withAttributes: labelAttrs
+            )
+
+            // Horizontal bar on right
+            let trackRect = NSRect(
+                x: trackX,
+                y: rowCenterY - metrics.trackHeight / 2,
+                width: metrics.trackWidth,
+                height: metrics.trackHeight
+            )
+            let cornerRadius = metrics.trackHeight / 2
+            NSColor.white.withAlphaComponent(0.16).setFill()
+            NSBezierPath(roundedRect: trackRect, xRadius: cornerRadius, yRadius: cornerRadius).fill()
+
+            let percentText: String
+            if let bucket = row.bucket {
+                let clamped = min(max(bucket.remainingPercent, 0), 100)
+                let fillWidth = max(metrics.trackHeight, trackRect.width * CGFloat(clamped / 100.0))
+                let fillRect = NSRect(x: trackRect.minX, y: trackRect.minY, width: fillWidth, height: trackRect.height)
+                StatusBarLimitImage.barBaseColor.withAlphaComponent(0.95).setFill()
+                NSBezierPath(roundedRect: fillRect, xRadius: cornerRadius, yRadius: cornerRadius).fill()
+
+                if let observedAt = row.observedAt, let pace = bucket.paceRemainingPercent(at: observedAt) {
+                    NSGraphicsContext.saveGraphicsState()
+                    NSBezierPath(roundedRect: trackRect, xRadius: cornerRadius, yRadius: cornerRadius).addClip()
+                    if let difference = UsagePaceDifference.between(remaining: clamped, pace: pace) {
+                        (difference.kind == .overuse ? StatusBarLimitImage.overuseColor : StatusBarLimitImage.surplusColor).setFill()
+                        NSRect(
+                            x: trackRect.minX + trackRect.width * difference.lower / 100,
+                            y: trackRect.minY,
+                            width: trackRect.width * (difference.upper - difference.lower) / 100,
+                            height: trackRect.height
+                        ).fill()
+                    }
+                    let markerX = min(max(trackRect.minX + trackRect.width * pace / 100, trackRect.minX + 1), trackRect.maxX - 1)
+                    NSColor.white.withAlphaComponent(0.85).setFill()
+                    NSRect(x: markerX - 1.2, y: trackRect.minY, width: 2.4, height: trackRect.height).fill()
+                    NSColor.black.withAlphaComponent(0.85).setFill()
+                    NSRect(x: markerX - 0.6, y: trackRect.minY, width: 1.2, height: trackRect.height).fill()
+                    NSGraphicsContext.restoreGraphicsState()
+                }
+                percentText = "\(Int(round(clamped)))%"
+            } else {
+                percentText = "--"
+            }
+
+            let percentAttrs: [NSAttributedString.Key: Any] = [
+                .font: metrics.percentFont,
+                .foregroundColor: NSColor.white.withAlphaComponent(row.bucket == nil ? 0.45 : 0.88),
+                .paragraphStyle: rightAlign
+            ]
+            let percentSize = NSString(string: percentText).size(withAttributes: percentAttrs)
+            NSString(string: percentText).draw(
+                in: NSRect(x: percentX, y: rowCenterY - percentSize.height / 2, width: metrics.percentWidth, height: percentSize.height),
+                withAttributes: percentAttrs
             )
         }
     }
@@ -2930,7 +3223,7 @@ final class OverlayView: NSView {
             tool: .codex,
             status: .idle
         )
-        return PaneBubble(pane: pane, summary: "Waiting for tmux AI panes")
+        return PaneBubble(pane: pane, summary: PalSettings.strings.waitingForTmuxPanes)
     }
 
     private func palRect() -> NSRect {
@@ -2940,13 +3233,18 @@ final class OverlayView: NSView {
     private func palRect(in bounds: NSRect) -> NSRect {
         let size = palSize
         if !showsBubbleUI {
-            return NSRect(x: Self.padding + usageRingLabelWidth, y: Self.padding, width: size.width, height: size.height)
+            let originY = max(Self.padding, (bounds.height - size.height) / 2)
+            return NSRect(x: Self.padding + usageRingLabelWidth, y: originY, width: size.width, height: size.height)
         }
         if isCollapsed {
-            return NSRect(x: Self.padding + usageRingLabelWidth, y: Self.padding, width: size.width, height: size.height)
+            let originY = max(Self.padding, (bounds.height - size.height) / 2)
+            return NSRect(x: Self.padding + usageRingLabelWidth, y: originY, width: size.width, height: size.height)
         }
+        let barsRight = showsUsageBars && usageBarsPanelSize().width > 0
+            ? Self.usageBarsPalGap + usageBarsPanelSize().width
+            : 0
         let x = bubbleHorizontalSide == .left
-            ? bounds.width - Self.expandedEdgePadding - size.width
+            ? max(Self.expandedEdgePadding, bounds.width - Self.expandedEdgePadding - size.width - barsRight)
             : Self.expandedEdgePadding
         let y = bubbleVerticalSide == .above
             ? Self.padding
@@ -3038,7 +3336,8 @@ final class OverlayView: NSView {
             return
         }
         pendingBubbleClickPaneId = nil
-        guard palRect().contains(point) else {
+        let isInsidePalOrBars = palRect().contains(point) || (showsUsageBars && usageBarsPanelRect().contains(point))
+        guard isInsidePalOrBars else {
             dragGrabOffset = nil
             return
         }
@@ -3063,12 +3362,13 @@ final class OverlayView: NSView {
     override func mouseUp(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
         if !didDrag {
+            let isInsidePalOrBars = palRect().contains(point) || (showsUsageBars && usageBarsPanelRect().contains(point))
             if let bubble = bubble(at: point) {
                 let shouldAcceptClick = pendingBubbleClickPaneId == nil || pendingBubbleClickPaneId == bubble.pane.paneId
                 if shouldAcceptClick {
                     onClickPane?(bubble.pane)
                 }
-            } else if pendingBubbleClickPaneId == nil, palRect().contains(point) {
+            } else if pendingBubbleClickPaneId == nil, isInsidePalOrBars {
                 toggleCollapsed()
             }
         }
